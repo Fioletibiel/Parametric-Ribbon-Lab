@@ -4,6 +4,7 @@ on:
     branches: [research/orbis-subd-cages-20261129]
     paths:
       - .github/workflows/orbis-subd-cages-20261129.yml
+      - experiments/orbis-subd-cages-20261129/build_clay.py
   workflow_dispatch:
 permissions:
   contents: read
