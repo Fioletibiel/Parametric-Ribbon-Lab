@@ -1,0 +1,34 @@
+name: Orbis — SubD cage form inspection
+on:
+  push:
+    branches: [research/orbis-subd-cages-20261129]
+    paths:
+      - .github/workflows/orbis-subd-cages-20261129.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  clay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends blender
+      - name: Create editable SubD scene and inspect three viewpoints
+        run: |
+          blender -b --threads 4 --python-exit-code 1 --python experiments/orbis-subd-cages-20261129/build_clay.py -- output
+          test -s output/orbis_subd_cages.blend
+          test -s output/geometry_qa.json
+          test -s output/front.png
+          test -s output/threequarter.png
+          test -s output/side.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: orbis-subd-editable-scene-and-inspection
+          path: output/
+          if-no-files-found: warn
+          retention-days: 20
