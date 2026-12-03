@@ -1,0 +1,55 @@
+{
+  "theme": "light",
+  "source_cages": 4,
+  "shell_ior": 1.46,
+  "shell_wall": 0.018,
+  "film_wall": 0.0035,
+  "mesh_intersections_eval": [
+    {
+      "pair": [
+        "High pearl enclosure",
+        "Lower ivory inward return"
+      ],
+      "contacts": 0
+    },
+    {
+      "pair": [
+        "High pearl enclosure",
+        "Main ivory continuous fold"
+      ],
+      "contacts": 0
+    },
+    {
+      "pair": [
+        "High pearl enclosure",
+        "Smoked inward turning fold"
+      ],
+      "contacts": 0
+    },
+    {
+      "pair": [
+        "Lower ivory inward return",
+        "Main ivory continuous fold"
+      ],
+      "contacts": 0
+    },
+    {
+      "pair": [
+        "Lower ivory inward return",
+        "Smoked inward turning fold"
+      ],
+      "contacts": 0
+    },
+    {
+      "pair": [
+        "Main ivory continuous fold",
+        "Smoked inward turning fold"
+      ],
+      "contacts": 0
+    }
+  ],
+  "samples": 192,
+  "resolution": 800,
+  "source_raster": false,
+  "visual_approval": false
+}
