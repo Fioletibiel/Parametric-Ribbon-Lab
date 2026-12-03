@@ -1,0 +1,44 @@
+name: Orbis — Mitsuba inverse rendering controlled feasibility
+on:
+  push:
+    branches: [research/orbis-inverse-rendering-20261203]
+    paths:
+      - '.github/workflows/orbis-inverse-20261203.yml'
+      - 'experiments/orbis-inverse-20261203/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: orbis-inverse-feasibility
+  cancel-in-progress: true
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      OMP_NUM_THREADS: '4'
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned inverse-rendering runtime
+        run: |
+          python -m pip install mitsuba==3.7.0 numpy==1.26.4 scipy==1.13.1 pillow==11.3.0
+          python -c "import mitsuba as mi; mi.set_variant('llvm_ad_rgb'); print(mi.__version__)"
+      - name: Run known target and withheld-view benchmark
+        working-directory: experiments/orbis-inverse-20261203
+        run: |
+          python -m py_compile benchmark.py
+          python -u benchmark.py
+          test -s output/report.json
+          test -s output/recovered.ply
+      - name: Archive results including numerical failures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: orbis-inverse-feasibility-results
+          path: experiments/orbis-inverse-20261203/output/
+          if-no-files-found: warn
+          retention-days: 20
