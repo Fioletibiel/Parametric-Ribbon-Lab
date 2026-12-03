@@ -1,0 +1,97 @@
+name: Orbis SubD — optical completion in Cycles
+on:
+  push:
+    branches: [research/orbis-subd-cages-20261129]
+    paths:
+      - .github/workflows/orbis-subd-optical.yml
+      - experiments/orbis-subd-cages-20261129/optical_scene.py
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: orbis-subd-optical
+  cancel-in-progress: false
+jobs:
+  optical:
+    strategy:
+      fail-fast: false
+      matrix:
+        theme: [dark, light]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: orbis-subd-editable-scene-and-inspection
+          run-id: 46262813182
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: recovered
+      - name: Install official Blender with Cycles and OIDN
+        run: |
+          curl --retry 3 -fL https://download.blender.org/release/Blender4.5/blender-4.5.3-linux-x64.tar.xz -o /tmp/blender.tar.xz
+          mkdir -p /tmp/blender
+          tar -xJf /tmp/blender.tar.xz --strip-components=1 -C /tmp/blender
+          /tmp/blender/blender --version
+      - name: Render the existing source as an optical object
+        env:
+          THEME: ${{ matrix.theme }}
+        run: |
+          set -euo pipefail
+          python3 -m py_compile experiments/orbis-subd-cages-20261129/optical_scene.py
+          /tmp/blender/blender -b recovered/orbis_subd_cages.blend --threads 4 --python-exit-code 1 \
+            --python experiments/orbis-subd-cages-20261129/optical_scene.py -- output "$THEME" 800 192
+          test -s "output/${THEME}_beauty.png"
+          test -s "output/${THEME}_optical.blend"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: orbis-subd-optical-${{ matrix.theme }}
+          path: output/
+          if-no-files-found: warn
+          retention-days: 20
+  compare:
+    needs: optical
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: orbis-subd-optical-*
+          merge-multiple: true
+          path: output
+      - name: Publish isolated stills for visual inspection
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends python3-pil
+          /usr/bin/python3 - <<'PY'
+          from PIL import Image,ImageDraw,ImageFont
+          from pathlib import Path
+          import base64
+          root=Path('docs/renders/orbis-subd-optical-20261203')
+          root.mkdir(parents=True,exist_ok=True)
+          board=Image.new('RGB',(1260,690),'#181619')
+          d=ImageDraw.Draw(board)
+          font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',16)
+          d.text((12,12),'ORBIS / OPTICAL COMPLETION — ACTUAL CYCLES SOURCE / UNAPPROVED',font=font,fill='#F5E9E4')
+          for i,t in enumerate(('dark','light')):
+              im=Image.open('output/'+t+'_beauty.png').convert('RGB')
+              im.save(root/(t+'.jpg'),quality=92,optimize=True)
+              board.paste(im.resize((610,610),Image.Resampling.LANCZOS),(12+i*624,45))
+              d.text((12+i*624,664),t.upper()+' / same SubD geometry',font=font,fill='#DFCBCA')
+              (root/(t+'_optics.json')).write_text(Path('output/'+t+'_optics.json').read_text())
+          board.save(root/'comparison.jpg',quality=84,optimize=True)
+          for t in ('dark','light','comparison'):
+              (root/(t+'.b64.txt')).write_text(base64.b64encode((root/(t+'.jpg')).read_bytes()).decode('ascii'))
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f docs/renders/orbis-subd-optical-20261203
+          git commit -m "results(orbis): isolated SubD optical completion stills"
+          git pull --rebase origin main
+          git push origin HEAD:main
