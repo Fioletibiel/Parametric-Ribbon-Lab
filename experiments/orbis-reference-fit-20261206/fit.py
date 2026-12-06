@@ -105,8 +105,11 @@ def family(n):
     for i,g in enumerate(grids):
         p=OUT/f'family{n}_initial_{i}.ply';write_ply(p,mesh(g),F)
         d[f'film{i}']={'type':'ply','filename':str(p),'bsdf':{'type':'roughdielectric','distribution':'ggx','alpha':.16,'int_ior':1.38,'ext_ior':1.,'specular_transmittance':rgb([.99,.91,.89] if i!=2 else [.98,.58,.64])}}
-    sc=mi.load_dict(d);p=mi.traverse(sc)
-    keys=[next(k for k in p.keys() if k.startswith(f'film{i}.') and k.endswith('vertex_positions')) for i in range(n)]
+    # Do not merge meshes/materials: each membrane must remain independently adjustable.
+    sc=mi.load_dict(d, optimize=False);p=mi.traverse(sc)
+    print('SCENE_PARAMETERS',n,list(p.keys()),flush=True)
+    print('SCENE_SHAPES',n,[shape.id() for shape in sc.shapes()],flush=True)
+    keys=[next(k for k in p.keys() if k.startswith(f'film{i}.') and k.endswith(('vertex_positions','positions'))) for i in range(n)]
     rough=[next(k for k in p.keys() if k.startswith(f'film{i}.') and k.endswith('alpha.value')) for i in range(n)]
     # For each layer: vertical shift, depth shift, fold rotation about X.
     # Shared roughness and exposure. Bounded parameters preserve topology.
