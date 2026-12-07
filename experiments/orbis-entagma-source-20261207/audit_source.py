@@ -4,7 +4,7 @@ reproduction and evaluation tool, not an Orbis reconstruction."""
 import bpy, sys, json, os, hashlib, math
 from pathlib import Path
 from collections import Counter
-import numpy as np
+from array import array
 args=sys.argv[sys.argv.index('--')+1:]
 out=Path(args[0]).resolve();out.mkdir(parents=True,exist_ok=True)
 scene=bpy.context.scene
@@ -36,9 +36,9 @@ for frame in sorted(set([scene.frame_start, min(scene.frame_end,scene.frame_star
         try:
             mesh=ev.to_mesh()
             if mesh is None:continue
-            co=np.empty(len(mesh.vertices)*3,dtype=np.float32)
+            co=array('f',[0.0])*(len(mesh.vertices)*3)
             mesh.vertices.foreach_get('co',co)
-            samples.append({'name':o.name,'vertices':len(mesh.vertices),'faces':len(mesh.polygons),'sha256':hashlib.sha256(co.tobytes()).hexdigest(),'finite':bool(np.isfinite(co).all())})
+            samples.append({'name':o.name,'vertices':len(mesh.vertices),'faces':len(mesh.polygons),'sha256':hashlib.sha256(co.tobytes()).hexdigest(),'finite':all(map(math.isfinite,co))})
         finally:
             ev.to_mesh_clear()
     report['frames'].append({'frame':frame,'evaluated':samples})
@@ -47,7 +47,10 @@ save_report()
 # materials, camera and lighting. Reduce only render resolution and samples.
 # Headless Eevee may not be available on CPU runners: render a separate
 # Cycles diagnostic if necessary, never label it identical to the author.
-if scene.camera is None:raise RuntimeError('No camera in source scene')
+if scene.camera is None:
+    report['render']={'status':'no_author_camera','visual_approval':False,'public_output':False}
+    save_report()
+    sys.exit(0)
 scene.frame_set(scene.frame_start)
 scale=min(100,max(1,int(100*640/max(scene.render.resolution_x,scene.render.resolution_y))))
 scene.render.resolution_percentage=scale
@@ -68,6 +71,9 @@ bpy.ops.render.render(write_still=True)
 p=Path(scene.render.filepath)
 assert p.is_file() and p.stat().st_size>1000
 im=bpy.data.images.load(str(p),check_existing=False)
-a=np.array(im.pixels[:],dtype=np.float32).reshape(-1,4)
-report['render']={'status':'completed','size':list(im.size),'bytes':p.stat().st_size,'mean_rgb':a[:,:3].mean(axis=0).tolist(),'std_rgb':a[:,:3].std(axis=0).tolist(),'finite':bool(np.isfinite(a).all()),'visual_approval':False,'public_output':False}
+a=array('f',[0.0])*len(im.pixels)
+im.pixels.foreach_get(a)
+means=[sum(a[c::4])/(len(a)//4) for c in range(3)]
+stds=[math.sqrt(sum((x-means[c])**2 for x in a[c::4])/(len(a)//4)) for c in range(3)]
+report['render']={'status':'completed','size':list(im.size),'bytes':p.stat().st_size,'mean_rgb':means,'std_rgb':stds,'finite':all(map(math.isfinite,a)),'visual_approval':False,'public_output':False}
 save_report()
