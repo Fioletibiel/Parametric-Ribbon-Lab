@@ -1,0 +1,48 @@
+name: Orbis — reproduce Entagma author source
+on:
+  push:
+    branches: [research/orbis-entagma-source-20261207]
+    paths:
+      - '.github/workflows/orbis-entagma-source.yml'
+      - 'experiments/orbis-entagma-source-20261207/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reproduce:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Acquire author-published tutorial archive, no redistribution
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/entagma-source output
+          for url in 'https://www.entagma.com/downloads/GN_NoiseAdvection01_End.zip' 'https://entagma.com/downloads/GN_NoiseAdvection01_End.zip'; do
+            if curl -fL --retry 1 --max-time 90 "$url" -o /tmp/source.zip && unzip -tq /tmp/source.zip; then break; fi
+          done
+          unzip -tq /tmp/source.zip
+          sha256sum /tmp/source.zip
+          unzip -l /tmp/source.zip
+          unzip -oq /tmp/source.zip -d /tmp/entagma-source
+          find /tmp/entagma-source -type f -iname '*.blend'
+          test -n "$(find /tmp/entagma-source -type f -iname '*.blend' -print -quit)"
+          find /tmp/entagma-source -type f \( -iname '*license*' -o -iname '*readme*' \) -print
+      - name: Install Blender
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends blender
+          blender --version | head -3
+      - name: Evaluate original Geometry Nodes and render diagnostic
+        run: |
+          set -euo pipefail
+          SOURCE="$(find /tmp/entagma-source -type f -iname '*.blend' -print -quit)"
+          blender -b --disable-autoexec "$SOURCE" --threads 4 --python-exit-code 1 --python experiments/orbis-entagma-source-20261207/audit_source.py -- output
+          test -s output/audit.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: entagma-technical-audit-only
+          path: output/
+          if-no-files-found: warn
+          retention-days: 20
