@@ -1,0 +1,49 @@
+name: Orbis — advected filament sculpture
+on:
+  push:
+    branches: [research/orbis-advected-filaments-20261208]
+    paths:
+      - '.github/workflows/orbis-advected-filaments.yml'
+      - 'experiments/orbis-advected-filaments-20261208/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Blender 4.5.3 LTS
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          curl -fL --retry 2 --connect-timeout 20 --max-time 240 https://download.blender.org/release/Blender4.5/blender-4.5.3-linux-x64.tar.xz -o /tmp/blender.tar.xz
+          mkdir -p /tmp/blender
+          tar -xJf /tmp/blender.tar.xz --strip-components=1 -C /tmp/blender
+          /tmp/blender/blender -b --python-expr "import bpy, numpy; print('BLENDER_RUNTIME_OK', bpy.app.version_string, numpy.__version__)"
+      - name: Build editable scene and evaluate motion and optics
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=4 /tmp/blender/blender -b --factory-startup --disable-autoexec --threads 4 --python-exit-code 1 --python experiments/orbis-advected-filaments-20261208/build.py -- output
+          test -s output/orbis_advected_filaments.blend
+          test -s output/report.json
+          python - <<'PY'
+          import json, pathlib
+          p=pathlib.Path('output')
+          r=json.loads((p/'report.json').read_text())
+          assert len(r['renders'])==4 and len(r['evaluated'])==2
+          assert all((p/(x['name']+'.png')).stat().st_size>10000 for x in r['renders'])
+          print('VERIFIED editable scene, animated geometry and four diagnostic frames')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: orbis-advected-filaments-diagnostics
+          path: |
+            output/*.blend
+            output/*.png
+            output/report.json
+          if-no-files-found: warn
+          retention-days: 20
